@@ -14,6 +14,20 @@ export interface CategoryProducts {
 const byRatingDesc = (a: Product, b: Product) =>
   b.rating.average - a.rating.average || b.rating.count - a.rating.count;
 
+/** Lowercase words; apostrophes are dropped ("Men's" -> "mens"), any other non-letter/digit splits words. */
+const tokenize = (text: string): string[] =>
+  text
+    .toLowerCase()
+    .replace(/['‘’ʼ]/g, '')
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean);
+
+/** Same word, allowing a plural "s"/"es" on either side: "men" ~ "mens", "dress" ~ "dresses". */
+const isSameWord = (a: string, b: string): boolean => {
+  const [short, long] = a.length <= b.length ? [a, b] : [b, a];
+  return long === short || long === `${short}s` || long === `${short}es`;
+};
+
 /** Catalogue use cases. Knows nothing about where products or curation come from. */
 export class CatalogService {
   constructor(
@@ -47,16 +61,31 @@ export class CatalogService {
     return { category, topRated, others: inCategory.filter((p) => !topRatedIds.has(p.id)) };
   }
 
-  /** Case-insensitive literal substring match on title, description and category name. */
+  /**
+   * Word-aware search over title, description and category name. Every term must match.
+   * A term matches whole words (plural/possessive forms included) if any product in the
+   * catalogue has one; only otherwise does it match word prefixes. So "men" never matches
+   * "women" or "menu", yet a partial word like "jewel" still finds "jewelery".
+   */
   async search(term: string): Promise<Product[]> {
+    const terms = tokenize(term);
+    if (terms.length === 0) return [];
+
     const { products, categories } = await this.catalog.getCatalogue();
-    const needle = term.toLowerCase();
     const categoryName = new Map(categories.map((c) => [c.slug, c.name]));
-    return products.filter((p) =>
-      [p.title, p.description, categoryName.get(p.category) ?? ''].some((text) =>
-        text.toLowerCase().includes(needle),
-      ),
-    );
+    const indexed = products.map((product) => ({
+      product,
+      words: tokenize(`${product.title} ${product.description} ${categoryName.get(product.category) ?? ''}`),
+    }));
+    const catalogueWords = [...new Set(indexed.flatMap((entry) => entry.words))];
+
+    const matchers = terms.map((t): ((word: string) => boolean) => {
+      const exact = (word: string) => isSameWord(word, t);
+      return catalogueWords.some(exact) ? exact : (word) => word.startsWith(t);
+    });
+    return indexed
+      .filter(({ words }) => matchers.every((matches) => words.some(matches)))
+      .map(({ product }) => product);
   }
 
   async getProduct(id: string): Promise<Product> {

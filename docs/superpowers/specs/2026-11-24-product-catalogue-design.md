@@ -179,8 +179,10 @@ Featured / "top rated" (candidate's assumption, recorded in DECISIONS.md):
 - Path to config is env-driven (`FEATURED_CONFIG_PATH`) so it can later move to a CMS/DB
   behind the same `FeaturedProducts` port.
 
-Search (assumption): case-insensitive substring match of trimmed term against title,
-description and category. Fake Store has no search endpoint, so it is done in `CatalogService`;
+Search (assumption): case-insensitive, word-aware match of trimmed term against title,
+description and category; whole words first, word prefixes as fallback (originally substring
+match, changed so `men` no longer matches `women`; see `docs/product-search-fix.md`).
+Fake Store has no search endpoint, so it is done in `CatalogService`;
 a real data source would implement search natively behind the port later.
 
 Enquiry:
