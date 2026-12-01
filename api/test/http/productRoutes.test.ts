@@ -39,6 +39,13 @@ describe('product routes', () => {
     expect(res.body.length).toBeGreaterThan(0);
   });
 
+  it('GET /api/products?q=men returns only men\'s products, none from women\'s clothing', async () => {
+    const res = await request(app).get('/api/products').query({ q: 'men' });
+    expect(res.status).toBe(200);
+    expect(res.body.map((p: { id: string }) => p.id)).toEqual(['1', '2', '3', '4']);
+    expect(res.body.every((p: { category: string }) => p.category === 'mens-clothing')).toBe(true);
+  });
+
   it.each([
     ['blank', { q: ' ' }],
     ['missing', {}],
